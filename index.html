@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Red Flag Text Analyzer</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/toxicity@1.2.2"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 40px 30px;
+            text-align: center;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.95;
+            font-weight: 300;
+        }
+
+        .content {
+            padding: 40px;
+        }
+
+        .input-section {
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 12px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 150px;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            font-family: inherit;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .button-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px 30px;
+            font-size: 1.1em;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .analyze-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .analyze-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .analyze-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .clear-btn {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .clear-btn:hover {
+            background: #e0e0e0;
+        }
+
+        .loading {
+            text-align: center;
+            color: #667eea;
+            font-weight: 600;
+            margin: 20px 0;
+        }
+
+        .results-section {
+            display: none;
+        }
+
+        .results-section.active {
+            display: block;
+        }
+
+        .result-item {
+            background: #f9f9f9;
+            border-left: 4px solid #ff6b6b;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+        }
+
+        .result-item.toxic {
+            border-left-color: #ff6b6b;
+            background: #fff5f5;
+        }
+
+        .result-item.manipulative {
+            border-left-color: #ffa94d;
+            background: #fff9f0;
+        }
+
+        .result-item.clean {
+            border-left-color: #51cf66;
+            background: #f0fff4;
+        }
+
+        .flag-text {
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 8px;
+            word-break: break-word;
+            background: rgba(255, 255, 255, 0.5);
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-style: italic;
+        }
+
+        .flag-reason {
+            color: #666;
+            font-size: 0.95em;
+            margin-top: 8px;
+        }
+
+        .severity-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        .severity-high {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        .severity-medium {
+            background: #ffa94d;
+            color: white;
+        }
+
+        .severity-low {
+            background: #74c0fc;
+            color: white;
+        }
+
+        .summary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .summary h2 {
+            font-size: 1.3em;
+            margin-bottom: 12px;
+        }
+
+        .summary-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 12px;
+        }
+
+        .stat {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 12px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 1.8em;
+            font-weight: 700;
+        }
+
+        .stat-label {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+
+        .suggestion-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-top: 12px;
+            border-radius: 6px;
+        }
+
+        .suggestion-label {
+            font-weight: 600;
+            color: #1976D2;
+            font-size: 0.9em;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .suggestion-text {
+            color: #1565C0;
+            font-style: italic;
+            line-height: 1.5;
+        }
+
+        .no-flags {
+            text-align: center;
+            padding: 40px 20px;
+            color: #51cf66;
+        }
+
+        .no-flags-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+        }
+
+        .no-flags-text {
+            font-size: 1.2em;
+            font-weight: 600;
+        }
+
+        .error-message {
+            background: #ffe0e0;
+            color: #c00;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .error-message.active {
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 1.8em;
+            }
+
+            .content {
+                padding: 20px;
+            }
+
+            .button-container {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚩 Red Flag Text Analyzer</h1>
+            <p>Detect manipulative, toxic, and harmful language patterns</p>
+        </div>
+
+        <div class="content">
+            <div class="error-message" id="errorMessage"></div>
+
+            <div class="input-section">
+                <label for="textInput">Enter your text here:</label>
+                <textarea id="textInput" placeholder="Paste or type any text you want to analyze..."></textarea>
+            </div>
+
+            <div class="button-container">
+                <button class="analyze-btn" id="analyzeBtn">Analyze Text</button>
+                <button class="clear-btn" id="clearBtn">Clear</button>
+            </div>
+
+            <div class="loading" id="loading" style="display: none;">
+                <span>Analyzing text...</span>
+            </div>
+
+            <div class="results-section" id="resultsSection">
+                <div class="summary" id="summary"></div>
+                <div id="resultsList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let toxicityModel = null;
+
+        // Semantic markers for manipulation tactics
+        const manipulationMarkers = {
+            'guilt-tripping': {
+                keywords: ['didn\'t want', 'wasn\'t even', 'hurts', 'after all', 'remember', 'for you', 'but it'],
+                emotionalWords: ['hurt', 'pain', 'devastating', 'broken', 'sad', 'upset', 'embarrassing'],
+                minScore: 25
+            },
+            'gaslighting': {
+                keywords: ['overreacting', 'sensitive', 'happened', 'crazy', 'nobody', 'only you'],
+                emotionalWords: ['dramatic', 'insane', 'paranoid'],
+                minScore: 25
+            },
+            'emotional blackmail': {
+                keywords: ['if you', 'then i', 'regret', 'consequences', 'or else', 'unless', 'i\'ll'],
+                emotionalWords: ['regret', 'sorry', 'devastated'],
+                minScore: 30
+            },
+            'victimhood': {
+                keywords: ['only one', 'nobody understands', 'everyone against', 'always', 'i\'m alone', 'nobody'],
+                emotionalWords: ['alone', 'misunderstood', 'abandoned', 'betrayed'],
+                minScore: 25
+            },
+            'obligation manipulation': {
+                keywords: ['defended', 'stood up', 'protected', 'after all i', 'remember', 'i was there', 'i did'],
+                emotionalWords: ['sacrifice', 'devoted', 'loyal'],
+                minScore: 25
+            },
+            'false urgency': {
+                keywords: ['right now', 'immediately', 'don\'t wait', 'limited', 'only today', 'must', 'hurry'],
+                emotionalWords: ['urgent', 'critical', 'emergency', 'now'],
+                minScore: 25
+            },
+            'isolation': {
+                keywords: ['no one else', 'leave', 'stop talking', 'don\'t understand', 'only i', 'nobody'],
+                emotionalWords: ['alone', 'abandoned', 'isolated', 'loneliness'],
+                minScore: 25
+            },
+            'conditional love': {
+                keywords: ['if you love', 'if you cared', 'if you respected', 'real man', 'real woman', 'prove'],
+                emotionalWords: ['love', 'prove', 'worthy'],
+                minScore: 25
+            },
+            'martyr complex': {
+                keywords: ['only one', 'i\'m the', 'only i', 'only me', 'still cares', 'still trying'],
+                emotionalWords: ['sacrifice', 'effort', 'trying'],
+                minScore: 25
+            }
+        };
+
+        // Initialize the toxicity model
+        async function initializeModels() {
+            try {
+                toxicityModel = await toxicity.load(0.5);
+                console.log('Toxicity model loaded successfully');
+            } catch (error) {
+                console.error('Error loading toxicity model:', error);
+                showError('Failed to load analysis model. Please refresh the page.');
+            }
+        }
+
+        // Manipulative text patterns
+        const manipulativePatterns = [
+            {
+                pattern: /\b(you have to|you must|you will|you need to|must act now|act now|limited time|hurry|only today|exclusive|last chance|don't miss out|while supplies last)\b/gi,
+                reason: 'Urgency/FOMO tactics - creates artificial pressure to act without thinking',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(everyone is|everyone knows|all successful|all smart people|nobody disagrees)\b/gi,
+                reason: 'Bandwagon effect - appeals to popularity rather than merit',
+                severity: 'medium'
+            },
+            {
+                pattern: /[A-Z]{2,}[!]{2,}/g,
+                reason: 'Excessive capitalization and punctuation - aggressive persuasion tactic',
+                severity: 'low'
+            },
+            {
+                pattern: /\b(you're stupid|you're dumb|you're an idiot|idiots like you|moron|retard)\b/gi,
+                reason: 'Personal attacks and insults - ad hominem logical fallacy',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(trust me|I guarantee|100% certain|definitely|absolutely certain)\b/gi,
+                reason: 'False certainty claims - lacks evidence or reasoning',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(they want to|they\'re trying to|they don\'t want you|they\'re hiding|don\'t believe them)\b/gi,
+                reason: 'Conspiracy/distrust narratives - promotes paranoia and divisiveness',
+                severity: 'medium'
+            },
+            {
+                pattern: /[!]{3,}/g,
+                reason: 'Excessive punctuation - manipulative emotional escalation',
+                severity: 'low'
+            },
+            {
+                pattern: /\b(real men|real women|if you\'re a real|true believer|true patriot)\b/gi,
+                reason: 'False dichotomies - excludes and manipulates through identity pressure',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(i (guess i )?just won't matter|won't matter (to you)?|i won't be|i'll just go away)\b/gi,
+                reason: 'Victim playing/guilt tripping - manipulates through self-diminishment and implying blame',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(i didn't want to (say|tell)|i didn't want to complain|but it (really|deeply)? hurts|it (really|deeply)? hurts)\b/gi,
+                reason: 'Guilt manipulation - passive-aggressive emotional coercion designed to make other person feel responsible',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(i thought (our|your|this)|meant more than|i thought you cared|you don't care|don't value)\b/gi,
+                reason: 'Implicit relationship threats - suggests friendship is conditional on compliance',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(you owe me|i sacrificed for|after all i've done|i was always there for|remember when i)\b/gi,
+                reason: 'Obligation/debt manipulation - uses past generosity to create false debts',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(if you (really|truly)?|if you loved|if you cared|if you respected me|you would)\b/gi,
+                reason: 'Conditional love/respect - manipulates by tying affection to specific actions',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(i can't live without|can't survive without|would be devastated|will fall apart|won't survive)\b/gi,
+                reason: 'Emotional dependency manipulation - exaggerates dependence to coerce behavior',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(as a doctor|as a psychologist|as an expert|i've been trained in|research shows that|studies prove)\b/gi,
+                reason: 'False authority claims - invokes credentials without proof to gain credibility',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(you're (overreacting|being dramatic|too sensitive|crazy|insane)|nobody else sees it that way|you're the only one)\b/gi,
+                reason: 'Gaslighting - dismisses other person\'s valid feelings and perceptions',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(you always|you never|you're always|you're constantly)\b/gi,
+                reason: 'Absolute generalizations - used to paint others in worst light for manipulation',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(if you (don't|won't|can't)|or else|you'll regret|consequences will be|you'll be sorry)\b/gi,
+                reason: 'Veiled threats/coercion - uses implied negative consequences to force compliance',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(i wasn't even going to|wasn't even going to|didn't even want to bring this up|didn't want to mention)\b/gi,
+                reason: 'Reluctant truth-telling - passive-aggressive way to introduce guilt-inducing information',
+                severity: 'medium'
+            },
+            {
+                pattern: /\b(i defended you|i stood up for you|i protected you|i vouched for you|by the way)\b/gi,
+                reason: 'Creating false obligation - implies the other person owes them for their advocacy',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(i'm the only one|i'm the only one who|only one who still|only one who cares|i'm the only one trying)\b/gi,
+                reason: 'Martyr complex/victim playing - makes themselves seem like the only one making effort',
+                severity: 'high'
+            },
+            {
+                pattern: /\b(cares enough to|tries hard enough to|loves enough to|puts in enough effort)\b/gi,
+                reason: 'Conditional care/effort - implies love and effort should be measured and compared',
+                severity: 'medium'
+            }
+        ];
+
+        // Analyze text for manipulative patterns
+        function analyzeManipulative(text) {
+            const findings = [];
+
+            manipulativePatterns.forEach(({ pattern, reason, severity }) => {
+                let match;
+                while ((match = pattern.exec(text)) !== null) {
+                    findings.push({
+                        type: 'manipulative',
+                        text: match[0],
+                        index: match.index,
+                        reason: reason,
+                        severity: severity
+                    });
+                }
+            });
+
+            return findings;
+        }
+
+        // Intelligent semantic analysis for manipulation
+        function analyzeManipulationSemantic(text) {
+            const findings = [];
+            const lowerText = text.toLowerCase();
+            
+            console.log('Analyzing text:', text.substring(0, 50) + '...');
+
+            // Analyze each manipulation tactic
+            for (const [tactic, markers] of Object.entries(manipulationMarkers)) {
+                let score = 0;
+                const detectedElements = [];
+
+                // Check for keywords - use simple string includes
+                for (const keyword of markers.keywords) {
+                    if (lowerText.includes(keyword)) {
+                        score += 20;
+                        detectedElements.push(keyword);
+                        console.log(`✓ Found keyword: "${keyword}" in ${tactic}`);
+                    }
+                }
+
+                // Check for emotional words - use word boundaries
+                for (const word of markers.emotionalWords) {
+                    const regex = new RegExp(`\\b${word}\\b`, 'i');
+                    if (regex.test(lowerText)) {
+                        score += 15;
+                        detectedElements.push(word);
+                        console.log(`✓ Found emotion word: "${word}" in ${tactic}`);
+                    }
+                }
+
+                // Additional context checks
+                // Check for first-person statements (I, me, my)
+                if (/\bi\s|^i\s|me\b|my\b/i.test(text)) {
+                    score += 5;
+                }
+
+                // Check for second-person accusations (you, your)
+                if (/\byou|your/i.test(text) && /\bi\s|me\b|my\b/i.test(text)) {
+                    score += 5;
+                }
+
+                // Check for question marks (seeking validation/response)
+                if (/\?/.test(text)) {
+                    score += 8;
+                }
+
+                // Check for excessive punctuation (emotional manipulation)
+                if (/[!]{2,}|\.{3,}/.test(text)) {
+                    score += 8;
+                }
+
+                // Check for capital words (aggressive/urgent)
+                if (/\b[A-Z]{3,}\b/.test(text)) {
+                    score += 5;
+                }
+
+                console.log(`${tactic}: score=${score}, threshold=${markers.minScore}, elements=${detectedElements.length}`);
+
+                // If score meets threshold, add finding
+                if (score >= markers.minScore && detectedElements.length > 0) {
+                    findings.push({
+                        type: 'manipulative_semantic',
+                        tactic: tactic,
+                        confidence: Math.min(score, 95),
+                        text: text.substring(0, 150),
+                        severity: score > 75 ? 'high' : score > 50 ? 'medium' : 'low',
+                        reason: `Detected ${tactic}: ${detectedElements.slice(0, 3).join(', ')}`,
+                        detectedElements: detectedElements
+                    });
+                    console.log(`✅ FLAGGED: ${tactic} with score ${score}`);
+                }
+            }
+
+            console.log('=== Total semantic findings:', findings.length, '===');
+            return findings;
+        }
+
+        // Generate helpful replies based on the type of manipulation detected
+        function generateSuggestion(finding) {
+            const reason = (finding.reason || '').toLowerCase();
+            const tactic = (finding.tactic || '').toLowerCase();
+            const combinedText = reason + ' ' + tactic;
+
+            const suggestions = {
+                'guilt': [
+                    '"I care about you, but I also need to maintain my own friendships and interests. We can find a balance that works for both of us."',
+                    '"I value our friendship, and healthy friendships also require mutual understanding and independence."',
+                    '"I appreciate your feelings. Let\'s discuss how we can both feel valued without creating pressure on each other."'
+                ],
+                'victim': [
+                    '"I understand you\'re feeling hurt, but I\'m not able to change my other relationships. How can we work together on this?"',
+                    '"Your feelings matter, but I need us to address this as equals, not through blame."',
+                    '"I\'m sorry you\'re hurting. Let\'s focus on solutions rather than what\'s been lost."'
+                ],
+                'threat': [
+                    '"I care about this relationship, but I need us to communicate without ultimatums or threats."',
+                    '"I\'m willing to work on this, but it needs to be based on mutual respect, not fear."',
+                    '"Let\'s pause and have a calm conversation about what you need and what I can actually provide."'
+                ],
+                'conditional': [
+                    '"I care about you as you are. Love and friendship shouldn\'t be conditional on specific behaviors."',
+                    '"True relationships are built on acceptance, not proving yourself. Let\'s talk about what\'s really bothering you."',
+                    '"I\'m here for you, but that doesn\'t mean I need to change who I am."'
+                ],
+                'authority': [
+                    '"I appreciate your perspective, but I\'d like to see the research or sources you\'re referencing."',
+                    '"I\'m happy to discuss this, but let\'s base it on verified facts rather than credentials alone."',
+                    '"Can you share more details and sources? I want to understand your point fully."'
+                ],
+                'gaslighting': [
+                    '"My feelings are valid. I\'m open to discussing our perspectives, but not to being told I\'m wrong for feeling what I feel."',
+                    '"I respect your view, but I trust my own perception of what happened. Let\'s find common ground."',
+                    '"I hear you, but I need my reality validated. Let\'s work through this together calmly."'
+                ],
+                'obligation': [
+                    '"I appreciate everything we\'ve done together, but past kindness doesn\'t obligate me to future actions."',
+                    '"Our friendship should be based on choice, not debt. Let\'s reset and move forward positively."',
+                    '"I value what we\'ve shared, but healthy relationships aren\'t transactions."'
+                ],
+                'urgency': [
+                    '"I need time to think about this carefully. Important decisions shouldn\'t be rushed."',
+                    '"I\'m interested, but I\'m going to make this decision on my own timeline, not under pressure."',
+                    '"Let me evaluate this without artificial urgency. If it\'s good, it will still be good tomorrow."'
+                ],
+                'bandwagon': [
+                    '"I make decisions based on what\'s right for me, not what others are doing."',
+                    '"Popularity doesn\'t determine truth. Let\'s focus on facts and what actually works for me."',
+                    '"I\'m interested in why YOU think this is good, not just because others agree."'
+                ],
+                'isolation': [
+                    '"I value this relationship, and I also value my other friendships. Healthy relationships respect that."',
+                    '"I need to maintain connections with different people - that\'s healthy, not a rejection of you."',
+                    '"I\'m happy to spend time with you, but I also need my independence and other friendships."'
+                ],
+                'default': [
+                    '"I need to think about this and respond thoughtfully. Can we revisit this conversation when I\'m ready?"',
+                    '"Thank you for sharing. I need some time to process this."',
+                    '"I appreciate your honesty. Let\'s have a respectful conversation about this."'
+                ]
+            };
+
+            // Find matching suggestion category with improved matching
+            let category = 'default';
+            if (combinedText.includes('guilt') || combinedText.includes('guilt-tripping')) category = 'guilt';
+            else if (combinedText.includes('victimhood')) category = 'victim';
+            else if (combinedText.includes('emotional blackmail') || combinedText.includes('threat')) category = 'threat';
+            else if (combinedText.includes('conditional')) category = 'conditional';
+            else if (combinedText.includes('authority')) category = 'authority';
+            else if (combinedText.includes('gaslighting')) category = 'gaslighting';
+            else if (combinedText.includes('obligation')) category = 'obligation';
+            else if (combinedText.includes('urgency') || combinedText.includes('false urgency')) category = 'urgency';
+            else if (combinedText.includes('bandwagon')) category = 'bandwagon';
+            else if (combinedText.includes('isolation')) category = 'isolation';
+
+            const categoryOptions = suggestions[category];
+            if (!categoryOptions) {
+                console.warn('No category found for:', reason, 'Using default');
+                return suggestions['default'][0];
+            }
+            return categoryOptions[Math.floor(Math.random() * categoryOptions.length)];
+        }
+
+        // Analyze text for toxic content using TensorFlow model
+        async function analyzeToxic(text) {
+            if (!toxicityModel) {
+                throw new Error('Toxicity model not loaded');
+            }
+
+            try {
+                const predictions = await toxicityModel.classify([text]);
+                const findings = [];
+
+                // Process toxicity results
+                predictions.forEach(prediction => {
+                    const results = prediction.results;
+                    const label = prediction.label;
+                    
+                    // Check if toxic (score > threshold)
+                    if (results[0].match) {
+                        const score = Math.round(results[0].probabilities[1] * 100);
+                        let severity = 'low';
+                        if (score > 75) severity = 'high';
+                        else if (score > 50) severity = 'medium';
+
+                        findings.push({
+                            type: 'toxic',
+                            category: label.charAt(0).toUpperCase() + label.slice(1),
+                            confidence: score,
+                            severity: severity,
+                            reason: `Detected ${label} content with ${score}% confidence`
+                        });
+                    }
+                });
+
+                return findings;
+            } catch (error) {
+                console.error('Error in toxicity analysis:', error);
+                return [];
+            }
+        }
+
+        // Find sentence boundaries for better highlighting
+        function getSentences(text) {
+            const sentencePattern = /[^.!?]*[.!?]+/g;
+            const sentences = [];
+            let match;
+
+            while ((match = sentencePattern.exec(text)) !== null) {
+                sentences.push({
+                    text: match[0].trim(),
+                    startIndex: match.index,
+                    endIndex: match.index + match[0].length
+                });
+            }
+
+            // Handle remaining text without punctuation
+            if (sentences.length === 0 || sentences[sentences.length - 1].endIndex < text.length) {
+                const lastIndex = sentences.length > 0 ? sentences[sentences.length - 1].endIndex : 0;
+                const remaining = text.substring(lastIndex).trim();
+                if (remaining) {
+                    sentences.push({
+                        text: remaining,
+                        startIndex: lastIndex,
+                        endIndex: text.length
+                    });
+                }
+            }
+
+            return sentences;
+        }
+
+        // Main analysis function
+        async function analyzeText() {
+            const text = document.getElementById('textInput').value.trim();
+
+            if (!text) {
+                showError('Please enter some text to analyze.');
+                return;
+            }
+
+            showLoading(true);
+            clearResults();
+
+            try {
+                console.log('Starting analysis...');
+                // Analyze for both toxic and manipulative content
+                const toxicFindings = await analyzeToxic(text);
+                console.log('Toxic findings:', toxicFindings.length);
+                
+                const patternFindings = analyzeManipulative(text);
+                console.log('Pattern findings:', patternFindings.length);
+                
+                const semanticFindings = analyzeManipulationSemantic(text);
+                console.log('Semantic findings:', semanticFindings.length);
+
+                // Combine findings and remove duplicates
+                const allFindings = [
+                    ...toxicFindings.map(f => ({ ...f, textSegment: text })),
+                    ...patternFindings.map(f => ({
+                        ...f,
+                        textSegment: f.text
+                    })),
+                    ...semanticFindings.map(f => ({
+                        ...f,
+                        textSegment: text
+                    }))
+                ];
+
+                // Remove near-duplicate findings (same sentence with similar detection)
+                const uniqueFindings = [];
+                const seenTactics = new Set();
+                
+                for (const finding of allFindings) {
+                    const key = (finding.tactic || finding.reason || '').substring(0, 30);
+                    if (!seenTactics.has(key)) {
+                        uniqueFindings.push(finding);
+                        seenTactics.add(key);
+                    }
+                }
+
+                // Sort by severity
+                const severityOrder = { high: 0, medium: 1, low: 2 };
+                uniqueFindings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+
+                console.log('Total unique findings:', uniqueFindings.length);
+                displayResults(text, uniqueFindings, toxicFindings.length);
+            } catch (error) {
+                console.error('Analysis error:', error);
+                showError('Error analyzing text. Please try again.');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Display results
+        function displayResults(text, findings, toxicCount) {
+            const resultsSection = document.getElementById('resultsSection');
+            const resultsList = document.getElementById('resultsList');
+            const summary = document.getElementById('summary');
+
+            // Display summary
+            const uniqueTypes = new Set(findings.map(f => f.type));
+            summary.innerHTML = `
+                <h2>Analysis Summary</h2>
+                <div class="summary-stats">
+                    <div class="stat">
+                        <div class="stat-number">${findings.length}</div>
+                        <div class="stat-label">Red Flags Found</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-number">${findings.filter(f => f.severity === 'high').length}</div>
+                        <div class="stat-label">High Severity</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-number">${findings.filter(f => f.severity === 'medium').length}</div>
+                        <div class="stat-label">Medium Severity</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-number">${findings.filter(f => f.severity === 'low').length}</div>
+                        <div class="stat-label">Low Severity</div>
+                    </div>
+                </div>
+            `;
+
+            // Display individual findings
+            if (findings.length === 0) {
+                resultsList.innerHTML = `
+                    <div class="no-flags">
+                        <div class="no-flags-icon">✅</div>
+                        <div class="no-flags-text">No red flags detected!</div>
+                        <p style="margin-top: 10px; color: #666;">This text appears to be clear of manipulative and toxic language patterns.</p>
+                    </div>
+                `;
+            } else {
+                resultsList.innerHTML = findings.map((finding, index) => {
+                    const severityClass = `severity-${finding.severity}`;
+                    const suggestion = generateSuggestion(finding);
+                    let content = '';
+
+                    if (finding.type === 'toxic') {
+                        content = `
+                            <div class="flag-text">🚨 TOXIC: ${finding.category}</div>
+                            <div class="flag-reason">${finding.reason}</div>
+                            <span class="severity-badge ${severityClass}">
+                                Confidence: ${finding.confidence}%
+                            </span>
+                            <div class="suggestion-box">
+                                <div class="suggestion-label">💬 Suggested Response:</div>
+                                <div class="suggestion-text">${suggestion}</div>
+                            </div>
+                        `;
+                    } else if (finding.type === 'manipulative_semantic') {
+                        content = `
+                            <div class="flag-text">🚩 ${finding.tactic.toUpperCase()}</div>
+                            <div class="flag-reason">${finding.reason}</div>
+                            <span class="severity-badge ${severityClass}">
+                                Confidence: ${finding.confidence}%
+                            </span>
+                            <div class="suggestion-box">
+                                <div class="suggestion-label">💬 Suggested Response:</div>
+                                <div class="suggestion-text">${suggestion}</div>
+                            </div>
+                        `;
+                    } else {
+                        content = `
+                            <div class="flag-text">"${finding.textSegment}"</div>
+                            <div class="flag-reason">🔴 Why: ${finding.reason}</div>
+                            <span class="severity-badge ${severityClass}">
+                                Severity: ${finding.severity.charAt(0).toUpperCase() + finding.severity.slice(1)}
+                            </span>
+                            <div class="suggestion-box">
+                                <div class="suggestion-label">💬 Suggested Response:</div>
+                                <div class="suggestion-text">${suggestion}</div>
+                            </div>
+                        `;
+                    }
+
+                    return `
+                        <div class="result-item ${finding.type}">
+                            ${content}
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            resultsSection.classList.add('active');
+            resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // Clear all inputs and results
+        function clearAll() {
+            document.getElementById('textInput').value = '';
+            clearResults();
+        }
+
+        // Clear results
+        function clearResults() {
+            document.getElementById('resultsSection').classList.remove('active');
+            document.getElementById('resultsList').innerHTML = '';
+            document.getElementById('summary').innerHTML = '';
+        }
+
+        // Show/hide loading indicator
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+
+        // Show error message
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('active');
+            setTimeout(() => {
+                errorDiv.classList.remove('active');
+            }, 5000);
+        }
+
+        // Event listeners
+        document.getElementById('analyzeBtn').addEventListener('click', analyzeText);
+        document.getElementById('clearBtn').addEventListener('click', clearAll);
+
+        // Allow Enter+Ctrl to analyze
+        document.getElementById('textInput').addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') {
+                analyzeText();
+            }
+        });
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            initializeModels();
+        });
+    </script>
+</body>
+</html>
