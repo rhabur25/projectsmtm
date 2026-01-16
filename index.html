@@ -6,6 +6,7 @@
     <title>Red Flag Text Analyzer</title>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/toxicity@1.2.2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.0/dist/confetti.browser.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -872,6 +873,10 @@
                         <p style="margin-top: 10px; color: #666;">This text appears to be clear of manipulative and toxic language patterns.</p>
                     </div>
                 `;
+                // Trigger confetti celebration
+                setTimeout(() => {
+                    triggerConfetti();
+                }, 500);
             } else {
                 resultsList.innerHTML = findings.map((finding, index) => {
                     const severityClass = `severity-${finding.severity}`;
@@ -954,6 +959,29 @@
             setTimeout(() => {
                 errorDiv.classList.remove('active');
             }, 5000);
+        }
+
+        // Trigger confetti celebration
+        function triggerConfetti() {
+            // Multiple bursts for more celebration
+            const duration = 3000;
+            const animationEnd = Date.now() + duration;
+            
+            function burst() {
+                confetti({
+                    particleCount: 100,
+                    spread: 70,
+                    origin: { y: 0.6 },
+                    colors: ['#667eea', '#764ba2', '#51cf66', '#74c0fc', '#ffa94d'],
+                    ticks: 300
+                });
+
+                if (Date.now() < animationEnd) {
+                    requestAnimationFrame(burst);
+                }
+            }
+
+            burst();
         }
 
         // Event listeners
